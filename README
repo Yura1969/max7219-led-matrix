@@ -1,0 +1,87 @@
+FreeBSD (192.168.1.3) — Сервер сбора курсов
+Тип	Путь	Что делает
+Скрипт	/home/az/send_rates.sh	Получает курсы с API, отправляет на Ubuntu
+Лог	/home/az/currency_sync.log	Пишет результат каждого запуска
+Cron	crontab -l (пользователь az)	Запускает скрипт каждый час 0 * * * *
+Команды:
+
+bash
+# Посмотреть лог
+cat /home/az/currency_sync.log
+
+# Отслеживать в реальном времени
+tail -f /home/az/currency_sync.log
+
+# Запустить вручную
+/home/az/send_rates.sh
+
+# Редактировать crontab
+crontab -e
+-----------------------------------------------------------
+ Ubuntu (192.168.1.34) — Контроллер дисплея
+Тип	Путь	Что делает
+Скрипт	/home/az/display_controller.py	Принимает курсы, отправляет команды на STM32
+Лог	/home/az/currency_display.log	Пишет все операции и ответы STM32
+Команды:
+
+bash
+# Посмотреть лог
+cat /home/az/currency_display.log
+
+# Отслеживать в реальном времени
+tail -f /home/az/currency_display.log
+
+# Проверить, работает ли скрипт вручную
+echo '{"usd_sell": 76.53, "usd_buy": 74.27, "eur_sell": 89.51, "eur_buy": 86.87}' | python3 /home/az/display_controller.py
+
+------------------------------------------------
+STM32 — Дисплеи MAX7219
+Параметр	Значение
+Порт	/dev/ttyUSB0 (Ubuntu)
+Скорость	115200
+Дисплей 1 (USD)	CS на PA3
+Дисплей 2 (EUR)	CS на PA2
+Команды для проверки:
+
+bash
+# Проверить, виден ли STM32 на Ubuntu
+ls -l /dev/ttyUSB0
+
+# Отправить команду яркости (должен загореться)
+echo "BR:15" > /dev/ttyUSB0
+-------------------------
+Схема работы
+text
+FreeBSD (каждый час)
+    ↓ (curl)
+API exchangerate-api.com
+    ↓ (вычисление спреда)
+/home/az/send_rates.sh
+    ↓ (SSH без пароля)
+Ubuntu
+    ↓ (парсинг JSON)
+/home/az/display_controller.py
+    ↓ (UART /dev/ttyUSB0)
+STM32
+    ↓ (SPI)
+Дисплей USD (PA3) | Дисплей EUR (PA2)
+--------------------------------
+ Быстрая диагностика
+Если дисплей не обновляется:
+
+Проверь FreeBSD лог:
+
+bash
+tail /home/az/currency_sync.log
+Проверь Ubuntu лог:
+
+bash
+ssh az@192.168.1.34 "tail /home/az/currency_display.log"
+Проверь, виден ли STM32:
+
+bash
+ssh az@192.168.1.34 "ls -l /dev/ttyUSB0"
+Проверь SSH соединение:
+
+bash
+ssh az@192.168.1.34 "echo OK"
